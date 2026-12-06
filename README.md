@@ -5,7 +5,9 @@ context window of a local LLM engine — by summarizing the older turns once,
 instead of letting the session die with a 400.
 
 ![test](https://github.com/lextraff-sudo/context-compactor/actions/workflows/ci.yml/badge.svg)
-&nbsp;**Node.js ≥ 18 · no dependencies · no install step · 89 tests**
+&nbsp;**Node.js ≥ 18 · no dependencies · no install step · 92 tests**
+
+What changed recently: see [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
@@ -272,6 +274,30 @@ npm scripts: `npm start`, `npm run check`, `npm run config`, `npm test`.
 
 ---
 
+## Embedding it (usage hook)
+
+The proxy itself never counts or stores tokens. If you want your own accounting,
+pass an `onUsage` callback to `createServer()`:
+
+```js
+const { createServer } = require('./compact-proxy');
+
+const app = createServer({
+  config,                      // from buildConfig()
+  log,                         // from createLogger()
+  onUsage({ model, usage, promptTokens, durMs, ttftMs, streaming, port, path }) {
+    // usage = { input, output } — cached Anthropic tokens are already included
+    myStore.add({ model, input: usage.input, output: usage.output, durMs, ttftMs });
+  }
+});
+```
+
+`durMs` / `ttftMs` are measured from the moment the request was sent, so a slow
+first token shows up as a slow time-to-first-token. A throwing hook is logged and
+ignored — it can never break a request. Without a hook nothing is logged at all.
+
+---
+
 ## Troubleshooting
 
 | Symptom | Cause | Fix |
@@ -289,7 +315,7 @@ npm scripts: `npm start`, `npm run check`, `npm run config`, `npm test`.
 ## Tests
 
 ```bash
-npm test          # 89 tests, no dependencies, ~2 s, no GPU
+npm test          # 92 tests, no dependencies, ~2 s, no GPU
 ```
 
 All suites run against a fake engine over real HTTP:
@@ -329,7 +355,7 @@ lib/session.js       session state: TTL, LRU, per-session lock
 lib/detect.js        context-window detection
 lib/log.js           leveled logger
 config.json          every threshold, commented
-test/                89 tests
+test/                92 tests
 ```
 
 ## Notes and limits

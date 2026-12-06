@@ -55,6 +55,20 @@ test('--set parses JSON scalars and dotted paths', () => {
   assert.deepStrictEqual(built.errors, []);
 });
 
+test('--set reaches into arrays without destroying them', () => {
+  const built = buildConfig({
+    argv: ['--set', 'profiles.0.name=a', '--set', 'profiles.0.match=^abc$',
+      '--set', 'profiles.1.name=b', '--set', 'profiles.1.match=^def$', '--set', 'profiles.1.compactAt=1234'],
+    baseDir: path.join(__dirname, '..'),
+    env: {}
+  });
+  assert.ok(Array.isArray(built.config.profiles), 'profiles is still an array');
+  assert.strictEqual(built.config.profiles.length, 2);
+  assert.strictEqual(built.config.profiles[0].match, '^abc$');
+  assert.strictEqual(built.config.profiles[1].compactAt, 1234);
+  assert.deepStrictEqual(built.errors, []);
+});
+
 test('numeric flags win over the file and env', () => {
   const built = buildConfig({
     argv: ['--port', '9999', '--ctx', '100000', '--tail', '1000', '--compact-at', '50000',

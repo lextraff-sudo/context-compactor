@@ -101,6 +101,17 @@ function promptTokensOf(usage) {
   return num(usage.input_tokens) + num(usage.cache_read_input_tokens) + num(usage.cache_creation_input_tokens);
 }
 
+// Input/output split for the optional usage hook (same rules as above).
+function usageOf(usage) {
+  return { input: promptTokensOf(usage), output: completionTokensOf(usage) };
+}
+
+function completionTokensOf(usage) {
+  if (!usage || typeof usage !== 'object') return 0;
+  const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+  return num(usage.completion_tokens) || num(usage.output_tokens);
+}
+
 function parseSseUsage(line) {
   const s = line.trim();
   if (!s.startsWith('data:')) return null;
@@ -199,6 +210,9 @@ function createServer(opts) {
     let clientGone = false;
     let upstreamReq = null;
     let finished = false;
+    const sentAt = performance.now();
+    let firstByteMs = null;
+    const onUsage = typeof options.onUsage === 'function' ? options.onUsage : null;
 
     // Registered before the upstream request exists: a client that disconnects
     // while the engine is still thinking must stop the generation too.
@@ -229,6 +243,7 @@ function createServer(opts) {
       let usage = null;
 
       up.on('data', (chunk) => {
+        if (firstByteMs === null) firstByteMs = performance.now() - sentAt;
         res.write(chunk);
         if (isSse) {
           sseBuf += chunk.toString('utf8');
@@ -254,6 +269,25 @@ function createServer(opts) {
           try { usage = JSON.parse(Buffer.concat(jsonChunks).toString('utf8')).usage || null; } catch { usage = null; }
         }
         const promptTokens = promptTokensOf(usage);
+        if (onUsage && usage) {
+          // dur/ttft are measured from the moment the request was sent, not from
+          // the response headers, so a slow first token shows up as a slow ttft.
+          const durMs = performance.now() - sentAt;
+          try {
+            onUsage({
+              model: ctx.model || null,
+              usage: usageOf(usage),
+              promptTokens,
+              durMs,
+              ttftMs: firstByteMs === null ? 0 : firstByteMs,
+              streaming: isSse,
+              port: target.port,
+              path: req.url
+            });
+          } catch (e) {
+            log.warn(`usage hook failed: ${e.message}`);
+          }
+        }
         if (promptTokens > 0) {
           if (ctx.sentBytes && ctx.sentImages === 0) {
             estimator.calibrate(ctx.sentBytes, ctx.sentImages, promptTokens);
@@ -381,6 +415,7 @@ function createServer(opts) {
       ref: result.ref,
       sentBytes,
       sentImages,
+      model: outBody.model || null,
       label: settings.name
     });
   }
@@ -585,4 +620,4 @@ function main() {
 
 if (require.main === module) main();
 
-module.exports = { createServer, promptTokensOf, parseSseUsage, routeFor };
+module.exports = { createServer, promptTokensOf, completionTokensOf, usageOf, parseSseUsage, routeFor };

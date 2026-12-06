@@ -276,6 +276,63 @@ test('a client that disconnects stops the engine', async () => {
   }
 });
 
+test('the optional usage hook reports tokens, duration and time to first token', async () => {
+  const seen = [];
+  const received = [];
+  const engine = fakeEngine(received);
+  const enginePort = await listen(engine);
+  const config = makeConfig({
+    listen: { port: 0 },
+    upstream: { url: `http://127.0.0.1:${enginePort}` },
+    compaction: { ctx: 20000, compactAt: 8000, tail: 2000, reserve: 1000 }
+  });
+  const app = createServer({
+    config, log: silent, calibrationFile: null,
+    onUsage: (u) => seen.push(u)
+  });
+  const port = await listen(app.server);
+  try {
+    await fetch(`http://127.0.0.1:${port}/v1/chat/completions`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ model: 'm', messages: [{ role: 'user', content: 'hi' }] })
+    });
+    assert.strictEqual(seen.length, 1);
+    assert.strictEqual(seen[0].model, 'm');
+    assert.strictEqual(seen[0].usage.input, 1234);
+    assert.strictEqual(seen[0].usage.output, 5);
+    assert.strictEqual(seen[0].streaming, false);
+    assert.ok(seen[0].durMs >= 0);
+    assert.ok(seen[0].ttftMs >= 0 && seen[0].ttftMs <= seen[0].durMs + 1);
+  } finally {
+    await app.close();
+    await close(engine);
+  }
+});
+
+test('a throwing usage hook does not break the request', async () => {
+  const received = [];
+  const engine = fakeEngine(received);
+  const enginePort = await listen(engine);
+  const config = makeConfig({ listen: { port: 0 }, upstream: { url: `http://127.0.0.1:${enginePort}` } });
+  const app = createServer({
+    config, log: silent, calibrationFile: null,
+    onUsage: () => { throw new Error('store is down'); }
+  });
+  const port = await listen(app.server);
+  try {
+    const res = await fetch(`http://127.0.0.1:${port}/v1/chat/completions`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ model: 'm', messages: [{ role: 'user', content: 'hi' }] })
+    });
+    assert.strictEqual(res.status, 200);
+  } finally {
+    await app.close();
+    await close(engine);
+  }
+});
+
 test('anthropic style requests are compacted too', async () => {
   await withProxy({}, async ({ port, received }) => {
     const messages = [];
