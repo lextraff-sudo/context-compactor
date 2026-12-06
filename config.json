@@ -1,0 +1,78 @@
+{
+  // Context compaction proxy — every threshold lives here.
+  // JSON with comments is allowed (// and /* */), so this file can be edited by hand.
+  // Anything can be overridden on the command line:  --set compaction.compactAt=150000
+  // The file is reloaded automatically when it changes; no restart needed.
+
+  "listen": { "host": "127.0.0.1", "port": 8081 },
+
+  "upstream": {
+    "url": "http://127.0.0.1:8080",
+    "path": "/v1/chat/completions",   // where the summary call goes
+    "authorization": "Bearer local",
+    "timeoutMs": 0,                  // 0 = never time out a forwarded request
+    "maxBodyMb": 512
+  },
+
+  "compaction": {
+    "enabled": true,
+    "dryRun": false,                 // true = only log what would happen
+
+    "ctx": "auto",                   // REAL window of the engine; "auto" = ask it (llama.cpp /props)
+    "fallbackCtx": 262144,          // used when detection fails — set this to your real window
+    "detectTimeoutMs": 2000,
+    "compactAt": 160000,             // soft trigger: summarize older turns above this
+    "hardAt": null,                  // forced trim (no summary); null = ctx - reserve
+    "tail": 48000,                   // tokens of recent history kept verbatim
+    "reserve": 16384,                // room kept for the answer
+    "minGainRatio": 0.2,             // skip a compaction that frees less than 20 %
+    "cooldownTurns": 0,              // minimum turns between two compactions
+
+    "imageTokens": 8192,             // flat cost of one image part
+    "imagePlaceholder": "[image already read]",
+    "clampMaxTokens": true,          // shrink max_tokens so prompt + answer fits
+    "keepLeadingSystem": true        // never summarize away leading system messages
+  },
+
+  "summary": {
+    "enabled": true,
+    "model": null,                   // null = reuse the model of the request
+    "maxTokens": 4096,
+    "temperature": 0.2,
+    "reasoningEffort": "low",        // null = do not send the field
+    "timeoutMs": 180000,
+    "retries": 1,
+    "stripImages": true,
+    "prompt": "You compact an agent session so work can continue after the older turns are deleted. This summary is the only memory of those turns. Keep paths, ids, commands, errors and decisions verbatim. Drop filler. Write in the language of the conversation. Sections: STATE / FACTS / PATHS AND IDS / TASKS.\n\nSummary:"
+  },
+
+  "calibration": {
+    "enabled": true,
+    "initial": 0.42,                 // tokens per byte before anything is measured
+    "min": 0.15,
+    "max": 1.0,
+    "ema": 0.2,
+    "minBytes": 20000,
+    "file": "data/token-calib.json"
+  },
+
+  "sessions": { "ttlMinutes": 180, "max": 200 },
+  "log": { "level": "info", "timestamps": true },
+  "watchConfig": true,
+  "injectStreamUsage": true,
+
+  // Optional per-model overrides. The first profile whose regex matches the
+  // request's model id wins; everything it does not set comes from above.
+  "profiles": [
+    // {
+    //   "name": "qwen4-256k",
+    //   "match": "^qwen4-35b-a3b(-ud-q4_k_xl|-ud-q6_k_xl)?$",
+    //   "port": 8080,
+    //   "model": "qwen4-35b-a3b-ud-q6_k_xl",
+    //   "ctx": 262144,
+    //   "tail": 48000,
+    //   "reserve": 16384,
+    //   "summaryMax": 4096
+    // }
+  ]
+}

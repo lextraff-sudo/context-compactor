@@ -1,0 +1,45 @@
+{
+  "name": "context-compactor",
+  "version": "1.0.0",
+  "description": "OpenAI-compatible proxy that keeps a long agent session inside the real context window of a local LLM engine by summarizing older turns once.",
+  "license": "MIT",
+  "main": "compact-proxy.js",
+  "bin": {
+    "context-compactor": "compact-proxy.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node compact-proxy.js",
+    "check": "node compact-proxy.js --check-config",
+    "config": "node compact-proxy.js --print-config",
+    "test": "node --test test/config.test.js test/estimate.test.js test/detect.test.js test/compact.test.js test/agentic.test.js test/proxy.test.js"
+  },
+  "keywords": [
+    "llm",
+    "context",
+    "compaction",
+    "proxy",
+    "llama.cpp",
+    "openai",
+    "anthropic",
+    "agent",
+    "context-window"
+  ],
+  "files": [
+    "compact-proxy.js",
+    "lib/",
+    "config.json",
+    "README.md",
+    "LICENSE"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lextraff-sudo/context-compactor.git"
+  },
+  "homepage": "https://github.com/lextraff-sudo/context-compactor#readme",
+  "bugs": {
+    "url": "https://github.com/lextraff-sudo/context-compactor/issues"
+  }
+}
